@@ -85,6 +85,8 @@ body.selecting .f>button,body.selecting .tools,body.selecting .add{display:none}
 .pop button.danger{background:color-mix(in srgb,var(--i) 14%,var(--card));color:var(--i)}.pop button.danger.sure{background:var(--i);color:var(--on)}.pop svg{width:21px;height:21px}
 .sgw.acting summary{padding-right:108px}
 .pop.edit{left:8px;right:8px;background:var(--card)}.pop .nf{margin:0;flex:1;min-width:0;gap:8px}.pop .nf button{width:auto;padding:0 14px}
+dialog{border:0;border-radius:22px;padding:20px;width:min(340px,calc(100vw - 40px));background:var(--card);color:var(--ink)}dialog::backdrop{background:#0009}dialog p{margin:0 0 18px;font-weight:600;overflow-wrap:anywhere}
+dialog div{display:flex;gap:10px}dialog button{flex:1;border:0;border-radius:999px;font-weight:600;background:var(--line)}dialog button.danger{background:var(--i);color:var(--on)}
 </style></head><body><main><div id="app"></div><p class="mute" id="st" role="status">Chargement de votre suivi…</p></main>
 <nav id="nav" aria-label="Menu principal"><a href="#"><span aria-hidden="true">⌂</span>Accueil</a><a href="#suivi"><span aria-hidden="true">★</span>À suivre</a><a href="#themes"><span aria-hidden="true">☰</span>Thèmes</a><a href="#docs"><span aria-hidden="true">▤</span>Documents</a></nav>
 <script>
@@ -112,8 +114,11 @@ const localAssets={upload:async blob=>{const id=Date.now().toString(36)+Math.ran
 async function shrink(bmp,max){const k=Math.min(1,max/Math.max(bmp.width,bmp.height)),c=document.createElement("canvas");c.width=Math.max(1,Math.round(bmp.width*k));c.height=Math.max(1,Math.round(bmp.height*k));const g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,c.width,c.height);g.imageSmoothingQuality="high";g.drawImage(bmp,0,0,c.width,c.height);const b=await new Promise(ok=>c.toBlob(ok,"image/jpeg",.85));c.width=c.height=0;if(!b)throw new Error("réduction impossible");return b}
 async function variants(id,blob){const bmp=await createImageBitmap(blob);try{const t=await shrink(bmp,400),s=await shrink(bmp,2048);await tx(o=>{o.put(t,id+".t");o.put(s,id+".s")})}finally{bmp.close()}}
 let A=null;
+function ask(msg){return new Promise(done=>{const no=el("button","","Annuler"),ok=el("button","danger","OK"),d=el("dialog","","",el("p","",msg),el("div","","",no,ok));no.type=ok.type="button";
+const end=v=>{removeEventListener("popstate",cancel);removeEventListener("hashchange",cancel);d.close();d.remove();done(v)},cancel=()=>end(false);
+no.onclick=cancel;ok.onclick=()=>end(true);d.oncancel=e=>{e.preventDefault();cancel()};addEventListener("popstate",cancel);addEventListener("hashchange",cancel);document.body.append(d);d.showModal();no.focus()})}
 function pdfs(key,noAdd){const box=el("div","files");const files=()=>((S.files||{})[key])||[];const put=l=>{(S.files=S.files||{})[key]=l;save("files");if(location.hash.startsWith("#docs"))setTimeout(render)};
-function draw(msg){box.replaceChildren();files().filter(f=>!f.img).forEach(f=>{const a=el("a","","📄 "+f.name);a.href="pdf/"+encodeURIComponent(f.id);a.target="_blank";a.rel="noopener";const x=el("button","","Supprimer");let armed=false;x.onclick=async()=>{if(!A)return;if(!armed){armed=true;x.textContent="Confirmer ?";return}try{await A.delete(f.id);put(files().filter(y=>y.id!=f.id));draw()}catch(e){draw("La suppression a échoué. Réessayez.")}};const row=el("div","f","",a);if(A)row.append(x);box.append(row)});
+function draw(msg){box.replaceChildren();files().filter(f=>!f.img).forEach(f=>{const a=el("a","","📄 "+f.name);a.href="pdf/"+encodeURIComponent(f.id);a.target="_blank";a.rel="noopener";const x=el("button","","Supprimer");x.onclick=async()=>{if(!A||!await ask(`Voulez-vous vraiment supprimer « ${f.name} » ?`))return;try{await A.delete(f.id);put(files().filter(y=>y.id!=f.id));draw()}catch(e){draw("La suppression a échoué. Réessayez.")}};const row=el("div","f","",a);if(A)row.append(x);box.append(row)});
 if(A&&!noAdd){const i=el("input");i.type="file";i.accept="application/pdf,.pdf";i.hidden=true;const add=el("label","add","＋ Ajouter un PDF",i);add.tabIndex=0;add.onkeydown=e=>{if(e.key=="Enter")i.click()};i.onchange=async()=>{const file=i.files[0];if(!file)return;if(!/\.pdf$/i.test(file.name))return draw("Choisissez un fichier PDF.");if(file.size>32*1024*1024)return draw("Ce PDF dépasse 32 Mo.");add.textContent="Envoi en cours…";try{const r=await A.upload(new Blob([file],{type:"application/pdf"}));put([...files(),{id:r.id,name:file.name}]);draw()}catch(e){draw("L’envoi a échoué : "+e.message)}};box.append(add)}
 if(msg)box.append(el("p","mute",msg))}draw();return box}
 function card(id){const v=V[id],a=el("a","card","",el("b","",v.n),meters(v.o,v.c));a.href="#"+id;a.style.setProperty("--k",`var(--${v.k})`);return a}
@@ -148,7 +153,7 @@ async function removeGroup(g){for(const f of filesOf("g:"+g.id)){try{await A.del
 let sel=null;
 function endSel(){sel=null;document.body.classList.remove("selecting");$("selbar")?.remove();$("sheet")?.remove();document.querySelectorAll(".on[data-id]").forEach(e=>e.classList.remove("on"))}
 function selBar(){$("selbar")?.remove();if(!sel)return;if(!sel.ids.size)return endSel();const bar=el("div");bar.id="selbar";
-const mv=el("button","","Déplacer"),del=armed("Supprimer",deleteSel),no=el("button","","Annuler");mv.onclick=moveSheet;no.onclick=endSel;bar.append(el("b","",sel.ids.size+" sélectionné(s)"),mv,del,no);document.body.append(bar)}
+const mv=el("button","","Déplacer"),del=el("button","","Supprimer"),no=el("button","","Annuler");mv.onclick=moveSheet;del.onclick=async()=>{const n=sel.ids.size;if(await ask(`Voulez-vous vraiment supprimer ${n} fichier(s) ?`)&&sel)deleteSel()};no.onclick=endSel;bar.append(el("b","",sel.ids.size+" sélectionné(s)"),mv,del,no);document.body.append(bar)}
 function toggle(key,id,node){if(!sel){sel={ids:new Map()};document.body.classList.add("selecting")}sel.ids.has(id)?sel.ids.delete(id):sel.ids.set(id,key);node.classList.toggle("on",sel.ids.has(id));selBar()}
 function holdable(node,key,id,open){node.dataset.id=id;let t,x,y,done=false;const stop=()=>clearTimeout(t),long=()=>{stop();if(done)return;done=true;if(!sel){toggle(key,id,node);navigator.vibrate?.(30)}};
 node.onpointerdown=e=>{done=false;if(e.button)return;x=e.clientX;y=e.clientY;t=setTimeout(long,500)};node.onpointermove=e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>10)stop()};node.onpointerup=node.onpointercancel=node.onpointerleave=stop;
@@ -160,7 +165,7 @@ function moveSheet(){const sheet=el("div"),box=el("div");sheet.id="sheet";sheet.
 CATS.forEach(c=>{const l=subsOf(c);if(!l.length)return;box.append(el("h4","",V[c].n));l.forEach(s=>{const b=el("button","","📁 "+s.name);b.onclick=()=>moveTo("g:"+s.id);box.append(b)})});
 if(box.children.length==1)box.append(el("p","mute","Créez d’abord un sous-groupe."));
 const no=el("button","","Annuler");no.onclick=()=>sheet.remove();box.append(no);document.body.append(sheet)}
-function viewer(key,start){let i=start,armedDel=false;const list=()=>filesOf(key).filter(f=>f.img);
+function viewer(key,start){let i=start;const list=()=>filesOf(key).filter(f=>f.img);
 const num=el("span"),prev=el("button","","‹ Préc."),next=el("button","","Suiv. ›"),x=el("button","","✕"),del=el("button","","Supprimer");x.setAttribute("aria-label","Fermer");
 const track=el("div","tr"),stage=el("div","vi","",track),v=el("div","","",el("div","vb","",x,num,del),stage,el("div","vb","",prev,next));v.id="view";v.setAttribute("role","dialog");v.setAttribute("aria-modal","true");
 const still=matchMedia("(prefers-reduced-motion:reduce)").matches,DUR=still?0:260;
@@ -177,7 +182,7 @@ const show=()=>{const l=list();i=Math.max(0,Math.min(i,l.length-1));z=1;px=py=0;
 for(const d of[-1,0,1]){const f=l[i+d];if(!f)continue;const s=slideFor(f);s.style.left=d*100+"%";s.firstChild.style.cssText="";keep.push(s);if(!d)img=s.firstChild;if(s.parentNode!=track)track.append(s)}
 [...track.children].forEach(s=>{if(!keep.includes(s))s.remove()});for(const [id,s] of cache)if(!keep.includes(s))cache.delete(id);
 slide(0);paint();measure();if(!img.complete)img.onload=measure;
-num.textContent=(i+1)+" / "+l.length;prev.disabled=i==0;next.disabled=i==l.length-1;armedDel=false;del.textContent="Supprimer"};
+num.textContent=(i+1)+" / "+l.length;prev.disabled=i==0;next.disabled=i==l.length-1;del.textContent="Supprimer"};
 const go=d=>{if(busy)return;if(!list()[i+d])return slide(0,true);busy=true;z=1;px=py=0;img.style.transition="transform .2s";paint();slide(-d*W,true);setTimeout(()=>{i+=d;busy=false;show()},DUR)};
 const zoomAt=(nz,cx,cy)=>{const r=stage.getBoundingClientRect(),ox=cx-r.left-r.width/2,oy=cy-r.top-r.height/2,k=nz/z;px=ox-(ox-px)*k;py=oy-(oy-py)*k;z=nz};
 const settle=()=>{if(z<=1.02){z=1;px=py=0}const m=limit();px=clamp(px,m.x);py=clamp(py,m.y);img.style.transition="transform .2s";paint();if(z>1.5)sharpen()};
@@ -195,9 +200,9 @@ const fast=Math.abs(off)>30&&Date.now()-t0<250;if(e.type=="pointerup"&&(Math.abs
 stage.onpointerup=stage.onpointercancel=up;
 stage.onwheel=e=>{e.preventDefault();img.style.transition="none";zoomAt(Math.max(1,Math.min(6,z*Math.exp(-e.deltaY/300))),e.clientX,e.clientY);settle()};
 const shut=()=>{v.remove();removeEventListener("keydown",keys);removeEventListener("popstate",shut);removeEventListener("resize",show);cancelAnimationFrame(raf);if(changed)render()};const close=()=>history.back();
-const keys=e=>{if(e.key=="Escape")close();if(e.key=="ArrowLeft")go(-1);if(e.key=="ArrowRight")go(1)};
+const keys=e=>{if(document.querySelector("dialog[open]"))return;if(e.key=="Escape")close();if(e.key=="ArrowLeft")go(-1);if(e.key=="ArrowRight")go(1)};
 prev.onclick=()=>go(-1);next.onclick=()=>go(1);x.onclick=close;
-del.onclick=async()=>{if(busy)return;if(!armedDel){armedDel=true;del.textContent="Confirmer ?";return}const f=list()[i];try{await A.delete(f.id)}catch(e){del.textContent="Échec";return}changed=true;setFiles(key,filesOf(key).filter(y=>y.id!=f.id));if(list().length)show();else close()};
+del.onclick=async()=>{if(busy)return;const f=list()[i];if(!await ask("Voulez-vous vraiment supprimer cette photo ?")||!v.isConnected)return;try{await A.delete(f.id)}catch(e){del.textContent="Échec";return}changed=true;setFiles(key,filesOf(key).filter(y=>y.id!=f.id));if(list().length)show();else close()};
 history.pushState({view:1},"");addEventListener("popstate",shut);addEventListener("keydown",keys);addEventListener("resize",show);document.body.append(v);show();x.focus()}
 async function upgrade(){const todo=Object.values(S.files||{}).flat().filter(f=>f.img);for(const f of todo){try{const have=await new Promise(async(ok,ko)=>{const db=await idb(),g=db.transaction("pdf").objectStore("pdf").count(f.id+".s");g.onsuccess=()=>{db.close();ok(g.result)};g.onerror=ko});if(have)continue;const r=await fetch(src(f));if(r.ok)await variants(f.id,await r.blob())}catch(e){}}}
 function fileButton(key){const i=el("input");i.type="file";i.accept="image/*,application/pdf,.pdf";i.multiple=true;i.hidden=true;const add=el("label","add","＋ Ajouter un fichier",i);add.tabIndex=0;add.onkeydown=e=>{if(e.key=="Enter")i.click()};
@@ -210,7 +215,7 @@ function groupMenu(d,s,g){let t,x,y,done=false;const stop=()=>clearTimeout(t);
 const show=()=>{stop();if(done)return;done=true;if(sel)return;document.querySelectorAll(".pop").forEach(e=>{e.parentElement.classList.remove("acting");e.remove()});navigator.vibrate?.(30);
 const wrap=d.parentElement,btn=(label,path,cls)=>{const x=el("button",cls||"");x.type="button";x.title=label;x.setAttribute("aria-label",label);x.innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;return x};
 const ren=btn("Renommer",'<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>'),del=btn("Supprimer",'<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5"/>',"danger"),pop=el("div","pop","",ren,del);
-del.onclick=()=>{if(!del.classList.contains("sure")){del.classList.add("sure");del.setAttribute("aria-label","Confirmer la suppression");return}if(A){del.disabled=true;removeGroup(g)}};
+del.onclick=async()=>{const n=filesOf("g:"+g.id).length;if(await ask(`Voulez-vous vraiment supprimer le sous-groupe « ${g.name} »${n?` et ses ${n} fichier(s)`:""} ?`)&&A)removeGroup(g)};
 const hide=()=>{pop.remove();wrap.classList.remove("acting");removeEventListener("pointerdown",out,true)},out=e=>{if(!pop.isConnected||!pop.contains(e.target))hide()};
 ren.onclick=()=>{pop.classList.add("edit");wrap.classList.remove("acting");pop.replaceChildren(nameForm(g.name,"OK",n=>saveGroups(groups().map(z=>z.id==g.id?{...z,name:n}:z))))};
 wrap.classList.add("acting");wrap.append(pop);addEventListener("pointerdown",out,true)};
