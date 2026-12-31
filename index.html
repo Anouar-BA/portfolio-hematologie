@@ -125,23 +125,33 @@ const setFiles=(k,l)=>{(S.files=S.files||{})[k]=l;save("files")};
 const src=f=>"pdf/"+encodeURIComponent(f.id);
 function armed(label,fn){const b=el("button","",label);b.type="button";let on=false;b.onclick=()=>{if(!on){on=true;b.textContent="Confirmer ?";return}fn()};return b}
 function nameForm(value,action,done){const i=el("input");i.value=value;i.placeholder="Nom";i.maxLength=80;i.required=true;i.setAttribute("aria-label","Nom");const ok=el("button","",action),no=el("button","","Annuler");no.type="button";const f=el("form","nf","",i,ok,no);no.onclick=render;f.onsubmit=e=>{e.preventDefault();const n=i.value.trim();if(n){done(n);render()}};setTimeout(()=>i.focus());return f}
-function counts(id){const ids=[id,...groups().filter(g=>g.p==id).map(g=>g.id)];return ids.reduce((n,i)=>n+filesOf("g:"+i).length,0)}
-function folder(g){const a=el("a","grp","",el("span","","📁"),el("span","",g.name),el("small","",String(counts(g.id))));a.href="#docs/"+g.id;return a}
-async function removeGroup(g){const ids=[g.id,...groups().filter(x=>x.p==g.id).map(x=>x.id)];
-for(const i of ids){for(const f of filesOf("g:"+i)){try{await A.delete(f.id)}catch(e){}}if(S.files)delete S.files["g:"+i]}save("files");saveGroups(groups().filter(x=>!ids.includes(x.id)));location.hash=g.p?"docs/"+g.p:"docs"}
+const CATS=["cytologie","hemostase","immuno","autres"];
+const subsOf=c=>groups().filter(g=>g.p==c);
+const counts=c=>[c,...subsOf(c).map(g=>g.id)].reduce((n,i)=>n+filesOf("g:"+i).length,0);
+// anciens groupes libres : rangés dans les catégories, sans rien perdre
+function migrate(){const old=groups();if(old.every(g=>CATS.includes(g.p)))return;
+const norm=s=>s.normalize("NFD").replace(/[^a-z]/gi,"").toLowerCase(),catOf=n=>CATS.find(c=>norm(n)==norm(V[c].n)||(c=="immuno"&&norm(n).startsWith("immuno")));
+const out=old.filter(g=>CATS.includes(g.p)),move=(from,to)=>{if(filesOf("g:"+from).length){setFiles("g:"+to,[...filesOf("g:"+to),...filesOf("g:"+from)]);setFiles("g:"+from,[])}};
+for(const g of old.filter(g=>!CATS.includes(g.p))){const parent=old.find(x=>x.id==g.p);
+if(!parent){const c=catOf(g.name);if(c)move(g.id,c);else out.push({id:g.id,name:g.name,p:"autres"})}
+else{const c=catOf(parent.name);out.push({id:g.id,name:c?g.name:parent.name+" › "+g.name,p:c||"autres"})}}
+saveGroups(out)}
+async function removeGroup(g){for(const f of filesOf("g:"+g.id)){try{await A.delete(f.id)}catch(e){}}if(S.files)delete S.files["g:"+g.id];save("files");saveGroups(groups().filter(x=>x.id!=g.id));render()}
 let sel=null;
 function endSel(){sel=null;document.body.classList.remove("selecting");$("selbar")?.remove();$("sheet")?.remove();document.querySelectorAll(".on[data-id]").forEach(e=>e.classList.remove("on"))}
 function selBar(){$("selbar")?.remove();if(!sel)return;if(!sel.ids.size)return endSel();const bar=el("div");bar.id="selbar";
 const mv=el("button","","Déplacer"),del=armed("Supprimer",deleteSel),no=el("button","","Annuler");mv.onclick=moveSheet;no.onclick=endSel;bar.append(el("b","",sel.ids.size+" sélectionné(s)"),mv,del,no);document.body.append(bar)}
-function toggle(key,id,node){if(!sel){sel={key,ids:new Set()};document.body.classList.add("selecting")}sel.ids.has(id)?sel.ids.delete(id):sel.ids.add(id);node.classList.toggle("on",sel.ids.has(id));selBar()}
+function toggle(key,id,node){if(!sel){sel={ids:new Map()};document.body.classList.add("selecting")}sel.ids.has(id)?sel.ids.delete(id):sel.ids.set(id,key);node.classList.toggle("on",sel.ids.has(id));selBar()}
 function holdable(node,key,id,open){node.dataset.id=id;let t,x,y,done=false;const stop=()=>clearTimeout(t),long=()=>{stop();if(done)return;done=true;if(!sel){toggle(key,id,node);navigator.vibrate?.(30)}};
 node.onpointerdown=e=>{done=false;if(e.button)return;x=e.clientX;y=e.clientY;t=setTimeout(long,500)};node.onpointermove=e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>10)stop()};node.onpointerup=node.onpointercancel=node.onpointerleave=stop;
 node.oncontextmenu=e=>{e.preventDefault();long()};node.onclick=e=>{if(done){done=false;e.preventDefault();return}if(sel){e.preventDefault();toggle(key,id,node)}else if(open)open()}}
-async function deleteSel(){const {key,ids}=sel;for(const id of ids){try{await A.delete(id)}catch(e){ids.delete(id)}}setFiles(key,filesOf(key).filter(f=>!ids.has(f.id)));endSel();render()}
+const selKeys=()=>[...new Set(sel.ids.values())];
+async function deleteSel(){const ids=sel.ids;for(const k of selKeys()){const gone=new Set();for(const [id,key] of ids){if(key!=k)continue;try{await A.delete(id);gone.add(id)}catch(e){}}setFiles(k,filesOf(k).filter(f=>!gone.has(f.id)))}endSel();render()}
+function moveTo(k){for(const from of selKeys()){if(from==k)continue;const ids=sel.ids,moved=filesOf(from).filter(f=>ids.get(f.id)==from);setFiles(k,[...filesOf(k),...moved]);setFiles(from,filesOf(from).filter(f=>ids.get(f.id)!=from))}open.add("docs:"+k.slice(2));endSel();render()}
 function moveSheet(){const sheet=el("div"),box=el("div");sheet.id="sheet";sheet.append(box);sheet.onclick=e=>{if(e.target==sheet)sheet.remove()};box.append(el("h3","","Déplacer vers…"));
-const dest=(k,label,sub)=>{if(k==sel.key)return;const b=el("button",sub?"sub":"",label);b.onclick=()=>{const {key,ids}=sel,moved=filesOf(key).filter(f=>ids.has(f.id));setFiles(k,[...filesOf(k),...moved]);setFiles(key,filesOf(key).filter(f=>!ids.has(f.id)));endSel();render()};box.append(b)};
-dest("docs","🗂 Mes documents (hors groupes)");groups().filter(g=>!g.p).forEach(g=>{dest("g:"+g.id,"📁 "+g.name);groups().filter(s=>s.p==g.id).forEach(s=>dest("g:"+s.id,"📁 "+s.name,true))});
-if(box.children.length==1)box.append(el("p","mute","Créez d’abord un groupe."));const c=el("button","","Annuler");c.onclick=()=>sheet.remove();box.append(c);document.body.append(sheet)}
+const dest=(id,label,sub)=>{const b=el("button",sub?"sub":"",label);b.onclick=()=>moveTo("g:"+id);box.append(b)};
+CATS.forEach(c=>{dest(c,V[c].n);subsOf(c).forEach(s=>dest(s.id,"📁 "+s.name,true))});
+const no=el("button","","Annuler");no.onclick=()=>sheet.remove();box.append(no);document.body.append(sheet)}
 function viewer(key,start){let i=start,armedDel=false;const list=()=>filesOf(key).filter(f=>f.img);
 const num=el("span"),prev=el("button","","‹ Préc."),next=el("button","","Suiv. ›"),x=el("button","","✕"),del=el("button","","Supprimer");x.setAttribute("aria-label","Fermer");
 const track=el("div","tr"),stage=el("div","vi","",track),v=el("div","","",el("div","vb","",x,num,del),stage,el("div","vb","",prev,next));v.id="view";v.setAttribute("role","dialog");v.setAttribute("aria-modal","true");
@@ -186,19 +196,21 @@ function photoButton(key,status){const i=el("input");i.type="file";i.accept="ima
 i.onchange=async()=>{const all=[...i.files];if(!all.length)return;let failed=0;const done=[];add.textContent="Envoi en cours…";
 for(const f of all){if(!/^image\//.test(f.type)||f.size>32*1024*1024){failed++;continue}try{const r=await A.upload(f);try{await variants(r.id,f)}catch(e){}done.push({id:r.id,name:f.name,img:1})}catch(e){failed++}}
 setFiles(key,[...filesOf(key),...done]);render();if(failed)$("st").textContent=failed+" photo(s) non ajoutée(s) (format, taille ou espace insuffisant)."};return add}
-function renderDocs(app,gid){app.style.setProperty("--k","var(--t)");const g=groups().find(x=>x.id==gid);if(gid&&!g){location.hash="docs";return}
-const key=g?"g:"+g.id:"docs",parent=g&&groups().find(x=>x.id==g.p);
-if(g){const back=el("a","back","‹ "+(parent?parent.name:"Mes documents"));back.href="#docs"+(parent?"/"+parent.id:"");app.append(back)}
-app.append(el("h1","",g?g.name:"Mes documents"));
-if(!parent){const subs=groups().filter(x=>x.p==(g?g.id:""));subs.forEach(s=>app.append(folder(s)));
-const label=g?"＋ Nouveau sous-groupe":"＋ Nouveau groupe",nb=el("button","add",label);nb.type="button";nb.onclick=()=>nb.replaceWith(nameForm("","Créer",n=>saveGroups([...groups(),{id:Date.now().toString(36),name:n,p:g?g.id:""}])));app.append(el("div","tools","",nb))}
-const photos=filesOf(key).filter(f=>f.img);
-if(photos.length){const gal=el("div","gal");photos.forEach((f,j)=>{const im=el("img");im.decoding="async";im.src=src(f)+".t";im.alt=f.name;im.loading="lazy";const b=el("button","","",im);b.type="button";im.draggable=false;holdable(b,key,f.id,()=>viewer(key,j));gal.append(b)});app.append(el("h3","","Photos"),gal)}
-if(A){app.append(el("div","tools","",photoButton(key)))}else app.append(el("p","mute","L’ajout de fichiers n’est pas disponible pour le moment."));
-const list=pdfs(key);list.querySelectorAll(".f a").forEach((n,j)=>{n.parentElement.classList.add("hold");const f=filesOf(key).filter(f=>!f.img)[j];n.draggable=false;holdable(n.parentElement,key,f.id);});app.append(list);
-if(photos.length||filesOf(key).length)app.append(el("p","mute","Appui long sur un fichier pour le déplacer ou le supprimer."));
-if(g){const ren=el("button","","Renommer");ren.type="button";const bar=el("div","tools","",ren,armed("Supprimer ce groupe et son contenu",()=>{if(A)removeGroup(g)}));ren.onclick=()=>bar.replaceWith(nameForm(g.name,"OK",n=>saveGroups(groups().map(x=>x.id==g.id?{...x,name:n}:x))));app.append(bar)}
-else{const th=V.themes.o.filter(o=>filesOf(o.id).length);if(th.length){app.append(el("h3","","PDF des thèmes"));th.forEach(o=>app.append(el("p","mute",o.t),pdfs(o.id)))}}}
+function fileArea(box,key){const photos=filesOf(key).filter(f=>f.img);
+if(photos.length){const gal=el("div","gal");photos.forEach((f,j)=>{const im=el("img");im.decoding="async";im.loading="lazy";im.src=src(f)+".t";im.alt=f.name;im.draggable=false;const b=el("button","","",im);b.type="button";holdable(b,key,f.id,()=>viewer(key,j));gal.append(b)});box.append(gal)}
+const list=pdfs(key);list.querySelectorAll(".f a").forEach((n,j)=>{const f=filesOf(key).filter(f=>!f.img)[j];n.draggable=false;n.parentElement.classList.add("hold");holdable(n.parentElement,key,f.id)});
+if(A)box.append(el("div","tools","",photoButton(key)));box.append(list)}
+function renderDocs(app,cid){migrate();if(cid&&!CATS.includes(cid)){location.hash="docs";return}
+if(!cid){app.style.setProperty("--k","var(--t)");app.append(el("h1","","Mes documents"));
+CATS.forEach(c=>{const n=subsOf(c).length,a=el("a","card","",el("b","",V[c].n),el("div","mute",`${n} sous-groupe(s) · ${counts(c)} fichier(s)`));a.href="#docs/"+c;a.style.setProperty("--k",`var(--${V[c].k})`);app.append(a)});
+if(filesOf("docs").length){app.append(el("h3","","Non classés"));fileArea(app,"docs");app.append(el("p","mute","Appui long pour les déplacer dans une catégorie."))}
+const th=V.themes.o.filter(o=>filesOf(o.id).length);if(th.length){app.append(el("h3","","PDF des thèmes"));th.forEach(o=>app.append(el("p","mute",o.t),pdfs(o.id)))}return}
+app.style.setProperty("--k",`var(--${V[cid].k})`);const back=el("a","back","‹ Mes documents");back.href="#docs";app.append(back,el("h1","",V[cid].n));
+const nb=el("button","add","＋ Nouveau sous-groupe");nb.type="button";nb.onclick=()=>nb.replaceWith(nameForm("","Créer",n=>{const id=Date.now().toString(36);saveGroups([...groups(),{id,name:n,p:cid}]);open.add("docs:"+id)}));app.append(el("div","tools","",nb));
+subsOf(cid).forEach(g=>{const key="docs:"+g.id,body=el("div"),d=el("details","","",el("summary","",`📁 ${g.name} (${filesOf("g:"+g.id).length})`),body);d.open=open.has(key);d.ontoggle=()=>d.open?open.add(key):open.delete(key);
+fileArea(body,"g:"+g.id);const ren=el("button","","Renommer");ren.type="button";const bar=el("div","tools","",ren,armed("Supprimer le sous-groupe",()=>{if(A)removeGroup(g)}));ren.onclick=()=>bar.replaceWith(nameForm(g.name,"OK",n=>saveGroups(groups().map(x=>x.id==g.id?{...x,name:n}:x))));body.append(bar);app.append(d)});
+app.append(el("h3","","Fichiers de la catégorie"));fileArea(app,"g:"+cid);
+if(!A)app.append(el("p","mute","L’ajout de fichiers n’est pas disponible pour le moment."));else if(counts(cid))app.append(el("p","mute","Appui long sur un fichier pour le déplacer ou le supprimer."))}
 function render(){endSel();const id=location.hash.slice(1),v=V[id],app=$("app");app.replaceChildren();const top1=id.split("/")[0],sec=["suivi","themes","docs"].includes(top1)?"#"+top1:"#";document.querySelectorAll("#nav a").forEach(a=>a.getAttribute("href")==sec?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"));app.style.setProperty("--k",v?`var(--${v.k})`:"var(--x)");
 if(id=="suivi")return renderSuivi(app);if(id=="docs"||id.startsWith("docs/"))return renderDocs(app,id.slice(5));
 if(!v){const o=["hemostase","immuno","cytologie","autres"].flatMap(k=>V[k].o),c=range(1,16);app.append(el("h1","","Mon portfolio d’hématologie"),el("div","card big","",el("b","","Progression globale"),meters(o,c,1)),card("cytologie"),card("hemostase"),card("immuno"),card("autres"));return}
