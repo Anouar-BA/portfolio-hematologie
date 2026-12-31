@@ -79,6 +79,9 @@ body.selecting .f>button,body.selecting .tools,body.selecting .add{display:none}
 #sheet button{display:block;width:100%;text-align:left;padding:8px 14px;margin:6px 0}#sheet button.sub{padding-left:40px}
 .bar-top{display:flex;justify-content:space-between;align-items:center;gap:8px}.ico{width:48px;height:48px;flex:none;border:0;border-radius:999px;background:color-mix(in srgb,var(--k) 14%,var(--card));color:var(--k);display:grid;place-content:center;padding:0}.ico svg{width:26px;height:26px}
 #sheet h4{margin:14px 4px 4px;font-size:.9rem;color:var(--mute)}
+.sgw{position:relative}.sg>summary{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+.pop{position:absolute;right:8px;top:8px;z-index:8;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px;box-shadow:0 10px 30px -8px #0006;display:flex;flex-direction:column;gap:4px;min-width:150px}
+.pop button{border:0;text-align:left;padding:0 14px;font-weight:600}.pop button.danger{color:var(--i)}.pop .nf{margin:0;width:min(280px,75vw);flex-wrap:wrap}.pop .nf input{flex-basis:100%}.pop .nf button{flex:1;text-align:center}
 </style></head><body><main><div id="app"></div><p class="mute" id="st" role="status">Chargement de votre suivi…</p></main>
 <nav id="nav" aria-label="Menu principal"><a href="#"><span aria-hidden="true">⌂</span>Accueil</a><a href="#suivi"><span aria-hidden="true">★</span>À suivre</a><a href="#themes"><span aria-hidden="true">☰</span>Thèmes</a><a href="#docs"><span aria-hidden="true">▤</span>Documents</a></nav>
 <script>
@@ -138,7 +141,7 @@ for(const g of old.filter(g=>!CATS.includes(g.p))){const parent=old.find(x=>x.id
 if(!parent){const c=catOf(g.name);if(c)move(g.id,c);else out.push({id:g.id,name:g.name,p:"autres"})}
 else{const c=catOf(parent.name);out.push({id:g.id,name:c?g.name:parent.name+" › "+g.name,p:c||"autres"})}}
 saveGroups(out)}
-async function removeGroup(g){for(const f of filesOf("g:"+g.id)){try{await A.delete(f.id)}catch(e){}}if(S.files)delete S.files["g:"+g.id];save("files");saveGroups(groups().filter(x=>x.id!=g.id));render()}
+async function removeGroup(g){for(const f of filesOf("g:"+g.id)){try{await A.delete(f.id)}catch(e){}}delete (S.files=S.files||{})["g:"+g.id];save("files");saveGroups(groups().filter(x=>x.id!=g.id));render()}
 let sel=null;
 function endSel(){sel=null;document.body.classList.remove("selecting");$("selbar")?.remove();$("sheet")?.remove();document.querySelectorAll(".on[data-id]").forEach(e=>e.classList.remove("on"))}
 function selBar(){$("selbar")?.remove();if(!sel)return;if(!sel.ids.size)return endSel();const bar=el("div");bar.id="selbar";
@@ -199,6 +202,14 @@ i.onchange=async()=>{const all=[...i.files];if(!all.length)return;let failed=0;c
 for(const f of all){const pdf=f.type=="application/pdf"||/\.pdf$/i.test(f.name),img=!pdf&&/^image\//.test(f.type);if((!pdf&&!img)||f.size>32*1024*1024){failed++;continue}
 try{const r=await A.upload(pdf?new Blob([f],{type:"application/pdf"}):f);if(img){try{await variants(r.id,f)}catch(e){}}done.push(img?{id:r.id,name:f.name,img:1}:{id:r.id,name:f.name})}catch(e){failed++}}
 setFiles(key,[...filesOf(key),...done]);render();if(failed)$("st").textContent=failed+" fichier(s) non ajouté(s) (format, taille ou espace insuffisant)."};return add}
+// appui long sur un sous-groupe : menu renommer / supprimer à droite
+function groupMenu(d,s,g){let t,x,y,done=false;const stop=()=>clearTimeout(t);
+const show=()=>{stop();if(done)return;done=true;if(sel)return;document.querySelectorAll(".pop").forEach(e=>e.remove());navigator.vibrate?.(30);
+const ren=el("button","","✎ Renommer"),del=armed("🗑 Supprimer",()=>{if(A){del.disabled=true;removeGroup(g)}}),pop=el("div","pop","",ren,del);ren.type="button";del.className="danger";
+ren.onclick=()=>pop.replaceChildren(nameForm(g.name,"OK",n=>saveGroups(groups().map(z=>z.id==g.id?{...z,name:n}:z))));
+d.parentElement.append(pop);const out=e=>{if(!pop.isConnected)return removeEventListener("pointerdown",out,true);if(!pop.contains(e.target)){pop.remove();removeEventListener("pointerdown",out,true)}};addEventListener("pointerdown",out,true)};
+s.onpointerdown=e=>{done=false;if(e.button)return;x=e.clientX;y=e.clientY;t=setTimeout(show,500)};s.onpointermove=e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>10)stop()};s.onpointerup=s.onpointercancel=s.onpointerleave=stop;
+s.oncontextmenu=e=>{e.preventDefault();show()};s.onclick=e=>{if(done){e.preventDefault();done=false}}}
 function fileArea(box,key,canAdd){const photos=filesOf(key).filter(f=>f.img);
 if(photos.length){const gal=el("div","gal");photos.forEach((f,j)=>{const im=el("img");im.decoding="async";im.loading="lazy";im.src=src(f)+".t";im.alt=f.name;im.draggable=false;const b=el("button","","",im);b.type="button";holdable(b,key,f.id,()=>viewer(key,j));gal.append(b)});box.append(gal)}
 const list=pdfs(key,true);list.querySelectorAll(".f a").forEach((n,j)=>{const f=filesOf(key).filter(f=>!f.img)[j];n.draggable=false;n.parentElement.classList.add("hold");holdable(n.parentElement,key,f.id)});
@@ -214,9 +225,9 @@ const slot=el("div");nb.onclick=()=>slot.replaceChildren(nameForm("","Créer",n=
 app.append(el("div","bar-top","",back,nb),el("h1","",V[cid].n),slot);
 if(!subsOf(cid).length)app.append(el("p","mute","Créez un sous-groupe avec l’icône dossier en haut, puis ajoutez-y vos fichiers."));
 subsOf(cid).forEach(g=>{const key="docs:"+g.id,body=el("div"),d=el("details","","",el("summary","",`📁 ${g.name} (${filesOf("g:"+g.id).length})`),body);d.open=open.has(key);d.ontoggle=()=>d.open?open.add(key):open.delete(key);
-fileArea(body,"g:"+g.id,true);const ren=el("button","","Renommer");ren.type="button";const bar=el("div","tools","",ren,armed("Supprimer le sous-groupe",()=>{if(A)removeGroup(g)}));ren.onclick=()=>bar.replaceWith(nameForm(g.name,"OK",n=>saveGroups(groups().map(x=>x.id==g.id?{...x,name:n}:x))));body.append(bar);app.append(d)});
+fileArea(body,"g:"+g.id,true);d.className="sg";groupMenu(d,d.firstChild,g);app.append(el("div","sgw","",d))});
 if(filesOf("g:"+cid).length){app.append(el("h3","","Non classés"));fileArea(app,"g:"+cid)}
-if(!A)app.append(el("p","mute","L’ajout de fichiers n’est pas disponible pour le moment."));else if(counts(cid))app.append(el("p","mute","Appui long sur un fichier pour le déplacer ou le supprimer."))}
+if(!A)app.append(el("p","mute","L’ajout de fichiers n’est pas disponible pour le moment."));else if(subsOf(cid).length||counts(cid))app.append(el("p","mute","Appui long sur un sous-groupe pour le renommer ou le supprimer, sur un fichier pour le déplacer ou le supprimer."))}
 function render(){endSel();const id=location.hash.slice(1),v=V[id],app=$("app");app.replaceChildren();const top1=id.split("/")[0],sec=["suivi","themes","docs"].includes(top1)?"#"+top1:"#";document.querySelectorAll("#nav a").forEach(a=>a.getAttribute("href")==sec?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"));app.style.setProperty("--k",v?`var(--${v.k})`:"var(--x)");
 if(id=="suivi")return renderSuivi(app);if(id=="docs"||id.startsWith("docs/"))return renderDocs(app,id.slice(5));
 if(!v){const o=["hemostase","immuno","cytologie","autres"].flatMap(k=>V[k].o),c=range(1,16);app.append(el("h1","","Mon portfolio d’hématologie"),el("div","card big","",el("b","","Progression globale"),meters(o,c,1)),card("cytologie"),card("hemostase"),card("immuno"),card("autres"));return}
