@@ -80,8 +80,11 @@ body.selecting .f>button,body.selecting .tools,body.selecting .add{display:none}
 .bar-top{display:flex;justify-content:space-between;align-items:center;gap:8px}.ico{width:48px;height:48px;flex:none;border:0;border-radius:999px;background:color-mix(in srgb,var(--k) 14%,var(--card));color:var(--k);display:grid;place-content:center;padding:0}.ico svg{width:26px;height:26px}
 #sheet h4{margin:14px 4px 4px;font-size:.9rem;color:var(--mute)}
 .sgw{position:relative}.sg>summary{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
-.pop{position:absolute;right:8px;top:8px;z-index:8;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px;box-shadow:0 10px 30px -8px #0006;display:flex;flex-direction:column;gap:4px;min-width:150px}
-.pop button{border:0;text-align:left;padding:0 14px;font-weight:600}.pop button.danger{color:var(--i)}.pop .nf{margin:0;width:min(280px,75vw);flex-wrap:wrap}.pop .nf input{flex-basis:100%}.pop .nf button{flex:1;text-align:center}
+.pop{position:absolute;right:10px;top:8px;z-index:8;display:flex;gap:8px}
+.pop button{width:44px;height:44px;min-height:44px;flex:none;border:0;border-radius:999px;display:grid;place-content:center;padding:0;background:color-mix(in srgb,var(--k) 14%,var(--card));color:var(--k)}
+.pop button.danger{background:color-mix(in srgb,var(--i) 14%,var(--card));color:var(--i)}.pop button.danger.sure{background:var(--i);color:var(--on)}.pop svg{width:21px;height:21px}
+.sgw.acting summary{padding-right:108px}
+.pop.edit{left:8px;right:8px;background:var(--card)}.pop .nf{margin:0;flex:1;min-width:0;gap:8px}.pop .nf button{width:auto;padding:0 14px}
 </style></head><body><main><div id="app"></div><p class="mute" id="st" role="status">Chargement de votre suivi…</p></main>
 <nav id="nav" aria-label="Menu principal"><a href="#"><span aria-hidden="true">⌂</span>Accueil</a><a href="#suivi"><span aria-hidden="true">★</span>À suivre</a><a href="#themes"><span aria-hidden="true">☰</span>Thèmes</a><a href="#docs"><span aria-hidden="true">▤</span>Documents</a></nav>
 <script>
@@ -204,10 +207,13 @@ try{const r=await A.upload(pdf?new Blob([f],{type:"application/pdf"}):f);if(img)
 setFiles(key,[...filesOf(key),...done]);render();if(failed)$("st").textContent=failed+" fichier(s) non ajouté(s) (format, taille ou espace insuffisant)."};return add}
 // appui long sur un sous-groupe : menu renommer / supprimer à droite
 function groupMenu(d,s,g){let t,x,y,done=false;const stop=()=>clearTimeout(t);
-const show=()=>{stop();if(done)return;done=true;if(sel)return;document.querySelectorAll(".pop").forEach(e=>e.remove());navigator.vibrate?.(30);
-const ren=el("button","","✎ Renommer"),del=armed("🗑 Supprimer",()=>{if(A){del.disabled=true;removeGroup(g)}}),pop=el("div","pop","",ren,del);ren.type="button";del.className="danger";
-ren.onclick=()=>pop.replaceChildren(nameForm(g.name,"OK",n=>saveGroups(groups().map(z=>z.id==g.id?{...z,name:n}:z))));
-d.parentElement.append(pop);const out=e=>{if(!pop.isConnected)return removeEventListener("pointerdown",out,true);if(!pop.contains(e.target)){pop.remove();removeEventListener("pointerdown",out,true)}};addEventListener("pointerdown",out,true)};
+const show=()=>{stop();if(done)return;done=true;if(sel)return;document.querySelectorAll(".pop").forEach(e=>{e.parentElement.classList.remove("acting");e.remove()});navigator.vibrate?.(30);
+const wrap=d.parentElement,btn=(label,path,cls)=>{const x=el("button",cls||"");x.type="button";x.title=label;x.setAttribute("aria-label",label);x.innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;return x};
+const ren=btn("Renommer",'<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>'),del=btn("Supprimer",'<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5"/>',"danger"),pop=el("div","pop","",ren,del);
+del.onclick=()=>{if(!del.classList.contains("sure")){del.classList.add("sure");del.setAttribute("aria-label","Confirmer la suppression");return}if(A){del.disabled=true;removeGroup(g)}};
+const hide=()=>{pop.remove();wrap.classList.remove("acting");removeEventListener("pointerdown",out,true)},out=e=>{if(!pop.isConnected||!pop.contains(e.target))hide()};
+ren.onclick=()=>{pop.classList.add("edit");wrap.classList.remove("acting");pop.replaceChildren(nameForm(g.name,"OK",n=>saveGroups(groups().map(z=>z.id==g.id?{...z,name:n}:z))))};
+wrap.classList.add("acting");wrap.append(pop);addEventListener("pointerdown",out,true)};
 s.onpointerdown=e=>{done=false;if(e.button)return;x=e.clientX;y=e.clientY;t=setTimeout(show,500)};s.onpointermove=e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>10)stop()};s.onpointerup=s.onpointercancel=s.onpointerleave=stop;
 s.oncontextmenu=e=>{e.preventDefault();show()};s.onclick=e=>{if(done){e.preventDefault();done=false}}}
 function fileArea(box,key,canAdd){const photos=filesOf(key).filter(f=>f.img);
