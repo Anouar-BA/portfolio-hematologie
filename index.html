@@ -70,7 +70,7 @@ summary .m{font-size:.8rem;color:var(--mute)}
 .th1{font-size:1.35rem;margin-bottom:8px}.oc{margin:8px 0}.oc>.obj{margin:0}details.tk{background:transparent;margin:0;padding:0 4px}.tk summary{padding:10px 0;color:var(--k);font-size:.9rem}.st1{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line);cursor:pointer}.st1 input{width:22px;height:22px;flex:none;accent-color:var(--k)}
 .card.oc{padding:14px}.card.oc .itop p{margin:4px 0;font-weight:600}.card.oc .lv{margin-top:8px}
 .star{flex:none;width:44px;height:44px;border:0;background:transparent;padding:0;font-size:1.5rem;line-height:1;color:var(--mute)}.thh{display:flex;gap:8px;align-items:flex-start}.thh h1{flex:1;min-width:0}
-.chips{display:flex;gap:6px;align-items:center;flex:none}.tag.ok{background:color-mix(in srgb,#2e9e5b 28%,var(--card))}.tag.todo{background:var(--line)}
+.chips{display:flex;gap:6px;align-items:center;flex:none}.tag.ok{background:color-mix(in srgb,#2e9e5b 28%,var(--card))}.tag.todo{background:var(--line)}.tag.wip{background:color-mix(in srgb,#f28c28 30%,var(--card))}
 </style></head><body><main><div id="app"></div><p class="mute" id="st" role="status">Chargement de votre suivi…</p></main>
 <nav id="nav" aria-label="Menu principal"><a href="#"><span aria-hidden="true">⌂</span>Accueil</a><a href="#themes"><span aria-hidden="true">☰</span>Thèmes</a></nav>
 <script>
@@ -86,7 +86,14 @@ O.t1=["Hématopoïèse: (cellules souches, morphologie, régulation, exploration
 const $=id=>document.getElementById(id),el=(t,c,x,...kids)=>{const e=document.createElement(t);if(c)e.className=c;if(x)e.textContent=x;e.append(...kids);return e};
 let S={},col=null,q={},tab=0,open=new Set();
 const lv=i=>(S["c"+i.n]||{})[i.k]||[0,0,0];
-const prepared=id=>((S.files||{})[id]||[]).some(f=>!f.img);
+// état d'un thème : 0 à préparer, 1 en cours, 2 préparé (tous les objectifs et compétences liés + le PDF)
+function progress(id){const doc=((S.files||{})[id]||[]).some(f=>!f.img),link=Object.values(LINK).map(m=>m[id]).find(Boolean)||[[],[]],all=range(4,9);
+const objs=link[0].map(j=>"h:"+j),comps=link[1].map(c=>{const [n,k]=c.split("/");return all.find(x=>x.n==n&&x.k==k)});
+const o=objs.filter(k=>(S.obj||{})[k]).length,c=comps.filter(x=>lvl(x)>0).length,keys=[...objs,...comps.map(x=>`c${x.n}/${x.k}`)];
+const started=doc||o>0||c>0||Object.entries(S.task||{}).some(([k,v])=>v&&keys.includes(k.split("#")[0]));
+return{state:doc&&o==objs.length&&c==comps.length?2:started?1:0,doc,objs:objs.length-o,comps:new Set(comps.filter(x=>!lvl(x)).map(x=>x.n+x.g)).size}}
+const prepared=id=>progress(id).state==2;
+function badge(id,always){const s=progress(id).state;return s==2?el("span","tag ok","✓ Préparé"):s==1?el("span","tag wip","En cours"):always?el("span","tag todo","À préparer"):""}
 function meter(label,n,t){const i=el("i");i.style.width=(t?n/t*100:0)+"%";return el("div","m","",el("span","",label),el("span","bar","",i),el("span","",n+"/"+t))}
 function meters(o,c,full){const r=el("div");if(o.length)r.append(meter(o[0].id[0]=="t"?"Préparés":"Objectifs",o.filter(x=>x.id[0]=="t"?prepared(x.id):(S.obj||{})[x.id]).length,o.length));if(c.length){const n=[0,0,0,0];c.forEach(i=>n[lvl(i)]++);const bar=el("span","bar st"),leg=el("div","leg");["Non réalisé","Assisté","Sous contrôle","Autonomie"].forEach((name,l)=>{const s=el("i");s.style.cssText=`width:${n[l]/c.length*100}%;background:var(--s${l})`;bar.append(s);const t=el("span","",name+" "+n[l]);t.style.setProperty("--d",`var(--s${l})`);leg.append(t)});r.append(el("div","m","",el("span","","Compétences"),bar,el("span","",n[3]+"/"+c.length)));r.append(leg)}return r}
 function lvl(i){const x=lv(i);return x[2]?3:x[1]?2:x[0]?1:0}
@@ -132,25 +139,26 @@ L.forEach((name,l)=>{const b=el("button","",name);b.style.setProperty("--d",`var
 const tag=id=>el("span","tag "+(id[1]=="1"?"fo":"bc"),id[1]=="1"?"Fonda":"Bio-clin");
 function renderLinked(app,cid,sub){const M=LINK[cid],themes=setsOf(cid).flat();app.style.setProperty("--k",`var(--${V[cid].k})`);
 const back=el("a","back","‹ "+(sub?V[cid].n:"Thèmes"));back.href="#themes"+(sub?"/"+cid:"");app.append(back);
-if(!sub){app.append(el("h1","",V[cid].n),el("div","card big","",meters(themes,[])));themes.forEach(o=>{const a=el("a","thr","",el("span","",(isStar(o.id)?"★ ":"")+o.t),el("span","chips","",prepared(o.id)?el("span","tag ok","✓"):"",tag(o.id)));a.href=`#themes/${cid}/${o.id}`;app.append(a)});
+if(!sub){app.append(el("h1","",V[cid].n),el("div","card big","",meters(themes,[])));themes.forEach(o=>{const a=el("a","thr","",el("span","",(isStar(o.id)?"★ ":"")+o.t),el("span","chips","",badge(o.id),tag(o.id)));a.href=`#themes/${cid}/${o.id}`;app.append(a)});
 const a=el("a","thr","",el("span","","Transversal"),el("span","mute","›"));a.href=`#themes/${cid}/trans`;app.append(a);return}
 const theme=themes.find(o=>o.id==sub),link=M[sub];if(!link||(sub!="trans"&&!theme)){location.hash="themes/"+cid;return}
-if(theme){const done=prepared(theme.id);app.append(el("div","thh","",el("h1","th1",theme.t),star(theme.id)),el("div","chips","",tag(theme.id),el("span","tag "+(done?"ok":"todo"),done?"✓ Préparé":"À préparer")),el("h3","","Document"),pdfs(theme.id));if(!done)app.append(el("p","mute","Le thème sera validé quand vous ajouterez votre document."))}
+let paint=()=>{};if(theme){const chip=el("span"),hint=el("p","mute");paint=()=>{const s=progress(theme.id);chip.replaceChildren(badge(theme.id,true));const left=[s.objs?s.objs+" objectif(s)":"",s.comps?s.comps+" compétence(s)":"",s.doc?"":"le document PDF"].filter(Boolean);hint.textContent=left.length?"Pour valider ce thème, il reste : "+left.join(", ")+".":""};
+app.append(el("div","thh","",el("h1","th1",theme.t),star(theme.id)),el("div","chips","",tag(theme.id),chip),hint,el("h3","","Document"),pdfs(theme.id));paint()}
 else app.append(el("h1","","Transversal"),el("p","mute","Ce qui concerne plusieurs thèmes."));
-const [objs,comps]=link;if(objs.length){app.append(el("h3","","Objectifs"));objs.forEach(j=>app.append(objCard(j)))}
-if(comps.length){app.append(el("h3","","Compétences"));const all=range(4,9),cards=new Map();comps.forEach(c=>{const [n,k]=c.split("/"),it=all.find(x=>x.n==n&&x.k==k),key=n+it.g;if(!cards.has(key))cards.set(key,[]);cards.get(key).push(it)});cards.forEach(items=>app.append(compCard(items)))}
+const [objs,comps]=link;if(objs.length){app.append(el("h3","","Objectifs"));objs.forEach(j=>{const c=objCard(j);c.addEventListener("change",paint);app.append(c)})}
+if(comps.length){app.append(el("h3","","Compétences"));const all=range(4,9),cards=new Map();comps.forEach(c=>{const [n,k]=c.split("/"),it=all.find(x=>x.n==n&&x.k==k),key=n+it.g;if(!cards.has(key))cards.set(key,[]);cards.get(key).push(it)});cards.forEach(items=>{const c=compCard(items);c.addEventListener("change",paint);c.addEventListener("click",paint);app.append(c)})}
 if(!objs.length&&!comps.length)app.append(el("p","mute","Aucun objectif ni compétence du portfolio n’est lié à ce thème."))}
 const setsOf=c=>TH[c].map((ids,n)=>ids.map(j=>V.themes.o.find(o=>o.id==`t${n+1}:${j}`)));
 function renderThemes(app,path){const [cid,sub]=path.split("/");if(cid&&!TH[cid]){location.hash="themes";return}
 if(cid&&LINK[cid])return renderLinked(app,cid,sub);
 const all=V.themes.o;
 if(!cid){app.append(el("h1","",V.themes.n),el("div","card big","",meters(all,[])));
-const mine=Object.keys(TH).flatMap(c=>setsOf(c).flatMap((l,n)=>l.filter(o=>isStar(o.id)).map(o=>({o,c,n}))));if(mine.length){app.append(el("h3","","★ Thèmes suivis"));mine.forEach(({o,c,n})=>{const a=el("a","thr","",el("span","",o.t),el("span","chips","",prepared(o.id)?el("span","tag ok","✓"):"",el("span","mute",V[c].n)));a.href="#themes/"+c+(LINK[c]?"/"+o.id:"");a.onclick=()=>open.add(`th:${c}:${n}`);app.append(a)});app.append(el("h3","","Catégories"))}
+const mine=Object.keys(TH).flatMap(c=>setsOf(c).flatMap((l,n)=>l.filter(o=>isStar(o.id)).map(o=>({o,c,n}))));if(mine.length){app.append(el("h3","","★ Thèmes suivis"));mine.forEach(({o,c,n})=>{const a=el("a","thr","",el("span","",o.t),el("span","chips","",badge(o.id),el("span","mute",V[c].n)));a.href="#themes/"+c+(LINK[c]?"/"+o.id:"");a.onclick=()=>open.add(`th:${c}:${n}`);app.append(a)});app.append(el("h3","","Catégories"))}
 Object.keys(TH).forEach(c=>{const a=el("a","card","",el("b","",V[c].n),meters(setsOf(c).flat(),[]));a.href="#themes/"+c;a.style.setProperty("--k",`var(--${V[c].k})`);app.append(a)});return}
 app.style.setProperty("--k",`var(--${V[cid].k})`);const sets=setsOf(cid),top=el("div","card big"),ups=[];const refresh=()=>{top.replaceChildren(meters(sets.flat(),[]));ups.forEach(f=>f())};
 const back=el("a","back","‹ Thèmes");back.href="#themes";app.append(back,el("h1","",V[cid].n),top);
 ["Fondamentale","Bio-clinique"].forEach((name,n)=>{if(!sets[n].length)return;const key=`th:${cid}:${n}`,m=el("div"),d=el("details","ths","",el("summary","",name,m));ups.push(()=>m.replaceChildren(meters(sets[n],[])));d.open=open.has(key);d.ontoggle=()=>d.open?open.add(key):open.delete(key);
-sets[n].forEach(o=>d.append(el("div","thr","",el("span","",o.t),el("span","chips","",prepared(o.id)?el("span","tag ok","✓"):"",star(o.id))),pdfs(o.id)));app.append(d)});refresh()}
+sets[n].forEach(o=>d.append(el("div","thr","",el("span","",o.t),el("span","chips","",badge(o.id),star(o.id))),pdfs(o.id)));app.append(d)});refresh()}
 function render(){const id=location.hash.slice(1),v=V[id],app=$("app");app.replaceChildren();const top1=id.split("/")[0],sec=["themes"].includes(top1)?"#"+top1:"#";document.querySelectorAll("#nav a").forEach(a=>a.getAttribute("href")==sec?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"));app.style.setProperty("--k",v?`var(--${v.k})`:"var(--x)");
 if(top1=="themes")return renderThemes(app,id.slice(7));
 if(!v){const o=["hemostase","immuno","cytologie","autres"].flatMap(k=>V[k].o),c=range(1,16);app.append(el("h1","","Mon portfolio d’hématologie"),el("div","card big","",el("b","","Progression globale"),meters(o,c,1)),card("cytologie"),card("hemostase"),card("immuno"),card("autres"));return}
