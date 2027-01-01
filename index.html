@@ -65,6 +65,10 @@ dialog div{display:flex;gap:10px}dialog button{flex:1;border:0;border-radius:999
 .card .files{margin:0}.card .f button{background:transparent;color:var(--mute)}
 details.ths{border:1px solid var(--line);margin:8px 0;padding:0 10px}.ths>summary{font-weight:700;padding:12px 0}.ths .obj{border:1px solid var(--line)}
 summary .m{font-size:.8rem;color:var(--mute)}
+.thr{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:8px 0}.thr>span:first-child{min-width:0}
+.tag{display:inline-block;flex:none;font-size:.72rem;font-weight:700;padding:3px 9px;border-radius:999px}.fo{background:color-mix(in srgb,#7c5cd6 20%,var(--card))}.bc{background:color-mix(in srgb,#14a08a 22%,var(--card))}
+.th1{font-size:1.35rem;margin-bottom:8px}.oc{margin:8px 0}.oc>.obj{margin:0}details.tk{background:transparent;margin:0;padding:0 4px}.tk summary{padding:10px 0;color:var(--k);font-size:.9rem}.st1{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line);cursor:pointer}.st1 input{width:22px;height:22px;flex:none;accent-color:var(--k)}
+.card.oc{padding:14px}.card.oc .itop p{margin:4px 0;font-weight:600}.card.oc .lv{margin-top:8px}
 </style></head><body><main><div id="app"></div><p class="mute" id="st" role="status">Chargement de votre suivi…</p></main>
 <nav id="nav" aria-label="Menu principal"><a href="#"><span aria-hidden="true">⌂</span>Accueil</a><a href="#suivi"><span aria-hidden="true">★</span>À suivre</a><a href="#themes"><span aria-hidden="true">☰</span>Thèmes</a></nav>
 <script>
@@ -108,8 +112,41 @@ app.append(el("h1","","À suivre"));if(!f.o.length&&!f.c.length){app.append(el("
 refresh();app.append(top);[["Objectifs",objs],["Thèmes",th]].forEach(([name,list])=>{if(list.length){app.append(el("h3","",name));list.forEach(o=>app.append(objRow(o,refresh,again)))}});
 if(f.c.length){app.append(el("h3","","Compétences"));const box=el("div","card big");let g="";f.c.forEach(it=>{const t=`Cp${it.n}. ${it.g}`;if(t!=g){g=t;box.append(el("h3","",t))}box.append(compRow(it,refresh,again))});app.append(box)}}
 const TH={"cytologie":[[0,1,2,4,5,6],[0,1,2,3,4,5,6,11,12,13,14,15,16,17,18,19,20,21,22,23,24]],"hemostase":[[3,8,9,10,11,12],[25,26,27,28,29,30,31,32,33,34,35,36,37,38,39]],"immuno":[[7,13,14,15],[7,8,9,10]],"autres":[[16,17],[]]};
-function renderThemes(app,cid){if(cid&&!TH[cid]){location.hash="themes";return}
-const all=V.themes.o,setsOf=c=>TH[c].map((ids,n)=>ids.map(j=>all.find(o=>o.id==`t${n+1}:${j}`)));
+const LINK={hemostase:{"t1:3":[[24],[]],"t1:8":[[],[]],"t1:9":[[4,5,7],["4/0_0","4/2_3","4/2_4","4/2_5","4/2_7","4/3_0","4/5_0","7/3_0"]],"t1:10":[[15,12],[]],"t1:11":[[8],["5/2_2","5/2_3"]],"t1:12":[[17],[]],"t2:25":[[6],["4/4_0"]],"t2:26":[[6],["4/4_0"]],"t2:27":[[],[]],"t2:28":[[24],["7/4_1","7/8_0"]],"t2:29":[[16],["7/6_0","7/6_1","7/6_2"]],"t2:30":[[7],["7/5_0","7/5_1","7/5_2","7/5_3"]],"t2:31":[[27],["7/5_0","7/5_1","7/5_2","7/5_3","7/9_0","7/10_0"]],"t2:32":[[11],["7/7_0"]],"t2:33":[[15,12],[]],"t2:34":[[23],["6/7_0"]],"t2:35":[[11],["9/0_0","9/3_0","9/4_0"]],"t2:36":[[11],["9/0_0","9/1_0","9/2_1","9/2_2","9/2_3","9/2_4","9/2_5","9/3_0","9/4_0"]],"t2:37":[[],[]],"t2:38":[[17,18,22],["6/0_0","6/1_0","6/2_0","6/3_0","6/4_0","6/5_0","6/6_0"]],"t2:39":[[10,8,12],["5/0_0","5/1_0","5/2_1","5/3_0","5/4_0","8/0_0","8/1_0","8/2_0","8/2_1","8/2_2","8/2_3","8/3_0","8/4_0"]],"trans":[[0,1,2,3,9,13,14,19,20,21,25,26],["4/1_0","4/2_0","4/2_1","4/2_2","4/2_6","4/2_8","4/6_0","5/2_0","5/2_4","5/5_0","7/0_0","7/1_0","7/2_0","7/4_0","8/2_4","8/5_0","9/2_0","9/5_0"]]}};
+// tâches = les puces et tirets du texte d'origine, sans rien réécrire
+const parts=t=>t.split(/\n| (?=-(?!Hémostase)[A-Za-zÉé])/).map(s=>s.replace(/^\s*[-*]\s*/,"").trim()).filter(Boolean);
+const ticked=k=>!!(S.task||{})[k];
+function tasks(key,steps,allDone,onchange){const count=el("summary"),d=el("details","tk","",count),boxes=[];
+const paint=()=>{const done=allDone();let n=0;boxes.forEach(([k,i])=>{i.checked=done||ticked(k);if(i.checked)n++});count.textContent=`Tâches ${n}/${boxes.length}`};
+steps.forEach(([k,text])=>{if(k==null){d.append(el("div","mute",text));return}const i=el("input");i.type="checkbox";boxes.push([k,i]);i.onchange=()=>{if(allDone()&&!i.checked)boxes.forEach(([x])=>(S.task=S.task||{})[x]=1);(S.task=S.task||{})[k]=i.checked?1:0;save("task");onchange(boxes.every(([x])=>ticked(x)));paint()};d.append(el("label","st1","",i,el("span","",text)))});
+d.open=open.has("tk:"+key);d.ontoggle=()=>d.open?open.add("tk:"+key):open.delete("tk:"+key);paint();d.paint=paint;return d}
+function objCard(j){const o={id:"h:"+j,t:O.h[j]},l=parts(o.t),many=l.length>1,box=el("div","oc");let tk;
+const row=objRow(many?{id:o.id,t:l[0].replace(/\s*:$/,"")}:o,()=>{if(tk){if(!(S.obj||{})[o.id]){l.slice(1).forEach((x,i)=>{if(S.task)S.task[o.id+"#"+i]=0});save("task")}tk.paint()}});box.append(row);
+if(many){tk=tasks(o.id,l.slice(1).map((x,i)=>[o.id+"#"+i,x]),()=>!!(S.obj||{})[o.id],all=>{(S.obj=S.obj||{})[o.id]=all?1:0;save("obj");row.querySelector("input").checked=all});box.append(tk)}return box}
+// une carte par intitulé de compétence ; le niveau vaut pour toutes ses lignes
+function compCard(items){const n=items[0].n,title=items[0].g,box=el("div","oc card big"),steps=[];
+items.forEach(it=>parts(it.t).forEach((x,i)=>steps.push(x.endsWith(":")?[null,x]:[`c${n}/${it.k}#${i}`,x])));
+const head=el("div","itop","",el("p","",title));const keys=items.map(i=>`c${n}/${i.k}`);
+const st=el("button","star");st.type="button";const ps=()=>{const on=keys.some(isStar);st.textContent=on?"★":"☆";st.setAttribute("aria-pressed",on);st.setAttribute("aria-label",on?"Ne plus suivre":"Suivre")};st.onclick=()=>{const on=!keys.some(isStar);keys.forEach(k=>(S.star=S.star||{})[k]=on?1:0);save("star");ps()};ps();head.append(st);
+box.append(el("div","mute","Cp"+n),head);
+const real=steps.filter(s=>s[0]!=null);if(real.length>1)box.append(tasks(keys.join(),steps,()=>false,()=>{}));else if(real.length&&real[0][1]!=title)box.append(el("div","mute",real[0][1]));
+const row=el("div","lv"),note=el("div","mute");const paint=()=>{const ls=items.map(lvl),same=ls.every(x=>x==ls[0]);[...row.children].forEach((b,l)=>b.setAttribute("aria-pressed",same&&ls[0]==l+1));note.textContent=same?"":"Niveaux différents selon les lignes du portfolio."};
+L.forEach((name,l)=>{const b=el("button","",name);b.style.setProperty("--d",`var(--s${l+1})`);b.onclick=()=>{const x=[0,0,0];if(b.getAttribute("aria-pressed")!="true")x[l]=1;items.forEach(it=>(S["c"+n]=S["c"+n]||{})[it.k]=[...x]);save("c"+n);paint()};row.append(b)});paint();box.append(row,note);return box}
+const tag=id=>el("span","tag "+(id[1]=="1"?"fo":"bc"),id[1]=="1"?"Fonda":"Bio-clin");
+function renderLinked(app,cid,sub){const M=LINK[cid],themes=setsOf(cid).flat();app.style.setProperty("--k",`var(--${V[cid].k})`);
+const back=el("a","back","‹ "+(sub?V[cid].n:"Thèmes"));back.href="#themes"+(sub?"/"+cid:"");app.append(back);
+if(!sub){app.append(el("h1","",V[cid].n),el("div","card big","",meters(themes,[])));themes.forEach(o=>{const a=el("a","thr","",el("span","",((S.obj||{})[o.id]?"✓ ":"")+(isStar(o.id)?"★ ":"")+o.t),tag(o.id));a.href=`#themes/${cid}/${o.id}`;app.append(a)});
+const a=el("a","thr","",el("span","","Transversal"),el("span","mute","›"));a.href=`#themes/${cid}/trans`;app.append(a);return}
+const theme=themes.find(o=>o.id==sub),link=M[sub];if(!link||(sub!="trans"&&!theme)){location.hash="themes/"+cid;return}
+if(theme)app.append(el("h1","th1",theme.t),tag(theme.id),el("h3","","Thème préparé"),objRow({id:theme.id,t:"J’ai préparé ce thème"},()=>{}),el("h3","","Document"),pdfs(theme.id));
+else app.append(el("h1","","Transversal"),el("p","mute","Ce qui concerne plusieurs thèmes."));
+const [objs,comps]=link;if(objs.length){app.append(el("h3","","Objectifs"));objs.forEach(j=>app.append(objCard(j)))}
+if(comps.length){app.append(el("h3","","Compétences"));const all=range(4,9),cards=new Map();comps.forEach(c=>{const [n,k]=c.split("/"),it=all.find(x=>x.n==n&&x.k==k),key=n+it.g;if(!cards.has(key))cards.set(key,[]);cards.get(key).push(it)});cards.forEach(items=>app.append(compCard(items)))}
+if(!objs.length&&!comps.length)app.append(el("p","mute","Aucun objectif ni compétence du portfolio n’est lié à ce thème."))}
+const setsOf=c=>TH[c].map((ids,n)=>ids.map(j=>V.themes.o.find(o=>o.id==`t${n+1}:${j}`)));
+function renderThemes(app,path){const [cid,sub]=path.split("/");if(cid&&!TH[cid]){location.hash="themes";return}
+if(cid&&LINK[cid])return renderLinked(app,cid,sub);
+const all=V.themes.o;
 if(!cid){app.append(el("h1","",V.themes.n),el("div","card big","",meters(all,[])));
 Object.keys(TH).forEach(c=>{const a=el("a","card","",el("b","",V[c].n),meters(setsOf(c).flat(),[]));a.href="#themes/"+c;a.style.setProperty("--k",`var(--${V[c].k})`);app.append(a)});return}
 app.style.setProperty("--k",`var(--${V[cid].k})`);const sets=setsOf(cid),top=el("div","card big"),ups=[];const refresh=()=>{top.replaceChildren(meters(sets.flat(),[]));ups.forEach(f=>f())};
@@ -126,7 +163,7 @@ if(!tab||!v.c.length){let h="",box=app,count=()=>{};v.o.forEach(o=>{const s=o.id
 [...new Set(v.c.map(i=>i.n))].forEach(n=>{const items=v.c.filter(i=>i.n==n),m=el("div","","",meters([],items)),d=el("details","","",el("summary","",`Cp${n}. ${C[n-1].t}`,m)),key=id+n;d.open=open.has(key);d.ontoggle=()=>d.open?open.add(key):open.delete(key);let g="";
 items.forEach(it=>{if(it.g!=g){g=it.g;d.append(el("h3","",g))}d.append(compRow(it,()=>{refresh();m.replaceChildren(meters([],items))}))});app.append(d)})}
 addEventListener("hashchange",()=>{tab=0;render();scrollTo(0,0)});
-(async()=>{let msg="Suivi enregistré sur cet appareil seulement.";const ids=["obj","files","star",...C.map(c=>"c"+c.n)];
+(async()=>{let msg="Suivi enregistré sur cet appareil seulement.";const ids=["obj","files","star","task",...C.map(c=>"c"+c.n)];
 ids.forEach(i=>{try{const s=localStorage.getItem("cp-"+i);if(s)S[i]=JSON.parse(s)}catch(e){}});
 try{const db=await window.claude?.use("db"),u=await window.claude?.use("user");if(db&&u){const ref=db.collection("data/users/"+await u.id());(await ref.get()).docs.forEach(d=>S[d.id]=JSON.parse(JSON.stringify(d.data().v||{})));col=ref;msg="Suivi privé, enregistré sur votre compte."}}
 catch(e){$("st").textContent="Impossible de lire votre suivi en ligne. Rechargez la page avant de cocher.";return}
