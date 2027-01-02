@@ -118,13 +118,37 @@ const back=el("a","back","‹ Thèmes");back.href="#themes";app.append(back,el("
 sets[n].forEach(o=>d.append(objRow(o,refresh),pdfs(o.id)));app.append(d)});refresh()}
 function render(){const id=location.hash.slice(1),v=V[id],app=$("app");app.replaceChildren();const top1=id.split("/")[0],sec=["suivi","themes"].includes(top1)?"#"+top1:"#";document.querySelectorAll("#nav a").forEach(a=>a.getAttribute("href")==sec?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"));app.style.setProperty("--k",v?`var(--${v.k})`:"var(--x)");
 if(id=="suivi")return renderSuivi(app);if(top1=="themes")return renderThemes(app,id.slice(7));
-if(!v){const o=["hemostase","immuno","cytologie","autres"].flatMap(k=>V[k].o),c=range(1,16);app.append(el("h1","","Mon portfolio d’hématologie"),el("div","card big","",el("b","","Progression globale"),meters(o,c,1)),card("cytologie"),card("hemostase"),card("immuno"),card("autres"));return}
+if(!v){const o=["hemostase","immuno","cytologie","autres"].flatMap(k=>V[k].o),c=range(1,16);app.append(el("h1","","Mon portfolio d’hématologie"),el("div","card big","",el("b","","Progression globale"),meters(o,c,1)),card("cytologie"),card("hemostase"),card("immuno"),card("autres"),backup());return}
 const back=el("a","back","‹ "+(v.up?"Cytologie":"Accueil"));back.href="#"+(v.up||"");const top=el("div","card big","",meters(v.o,v.c,1));if(id!="themes")app.append(back);app.append(el("h1","",v.n),top);
 const tabs=el("div","tabs");[id=="themes"?"Thèmes":"Objectifs","Compétences"].forEach((n,j)=>{if(j&&!v.c.length)return;const b=el("button","",n);b.setAttribute("aria-pressed",tab==j);b.onclick=()=>{tab=j;render()};tabs.append(b)});if(id!="themes")app.append(tabs);
 const refresh=()=>top.replaceChildren(meters(v.o,v.c,1));
 if(!tab||!v.c.length){let h="",box=app,count=()=>{};v.o.forEach(o=>{const s=o.id.split(":")[0];if((id=="autres"||id=="themes"||v.sub)&&s!=h){h=s;if(v.sub){const list=v.o.filter(x=>x.id.startsWith(s+":")),m=el("div"),d=el("details","","",el("summary","",T[s],m)),c=count=()=>m.replaceChildren(meters(list,[]));c();d.open=open.has(s);d.ontoggle=()=>d.open?open.add(s):open.delete(s);app.append(d);box=d}else app.append(el("h3","",T[s]))}const upd=count;box.append(objRow(o,()=>{refresh();upd()}));if(id=="themes")app.append(pdfs(o.id))});return}
 [...new Set(v.c.map(i=>i.n))].forEach(n=>{const items=v.c.filter(i=>i.n==n),m=el("div","","",meters([],items)),d=el("details","","",el("summary","",`Cp${n}. ${C[n-1].t}`,m)),key=id+n;d.open=open.has(key);d.ontoggle=()=>d.open?open.add(key):open.delete(key);let g="";
 items.forEach(it=>{if(it.g!=g){g=it.g;d.append(el("h3","",g))}d.append(compRow(it,()=>{refresh();m.replaceChildren(meters([],items))}))});app.append(d)})}
+// Sauvegarde : coches, niveaux, étoiles et fichiers dans un seul fichier
+const lsKeys=()=>Object.keys(localStorage).filter(k=>k.startsWith("cp-"));
+const dataUrl=b=>new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>ko(r.error);r.readAsDataURL(b)});
+async function exportBackup(){let keys,vals;await tx(s=>{keys=s.getAllKeys();vals=s.getAll()});
+const data={};lsKeys().forEach(k=>data[k]=localStorage.getItem(k));
+const parts=[`{"app":"portfolio-hematologie","version":1,"data":${JSON.stringify(data)},"files":[`];
+for(let i=0;i<keys.result.length;i++){const b=vals.result[i];if(!(b instanceof Blob))continue;parts.push((parts.length>1?",":"")+JSON.stringify({id:keys.result[i],data:await dataUrl(b)}))}
+parts.push("]}");const d=new Date(),name=`portfolio-sauvegarde-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}.json`;
+const file=new File(parts,name,{type:"application/json"});
+if(/iP(hone|ad|od)/.test(navigator.userAgent)&&navigator.canShare?.({files:[file]})){await navigator.share({files:[file]});return name}
+const a=el("a");a.href=URL.createObjectURL(file);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);return name}
+async function readBackup(file){const b=JSON.parse(await file.text());
+if(b.app!=="portfolio-hematologie"||!b.data||!Array.isArray(b.files))throw new Error("format");
+const data=Object.entries(b.data);data.forEach(([k,v])=>{if(!k.startsWith("cp-"))throw new Error("format");JSON.parse(v)});
+const files=[];for(const f of b.files){if(!f.data.startsWith("data:"))throw new Error("format");files.push([f.id,await(await fetch(f.data)).blob()])}
+return{data,files}}
+async function writeBackup({data,files}){await tx(s=>files.forEach(([id,blob])=>s.put(blob,id)));
+lsKeys().forEach(k=>localStorage.removeItem(k));data.forEach(([k,v])=>localStorage.setItem(k,v))}
+function backup(){const msg=el("p","mute",""),say=t=>msg.textContent=t;
+const out=el("button","add","⬇ Exporter");out.type="button";out.onclick=async()=>{say("Préparation…");try{const n=await exportBackup();say("Fichier créé : "+n)}catch(e){say(e.name==="AbortError"?"":"L’exportation a échoué.")}};
+const i=el("input");i.type="file";i.accept="application/json,.json";i.hidden=true;const inp=el("label","add","⬆ Importer",i);inp.tabIndex=0;inp.onkeydown=e=>{if(e.key=="Enter")i.click()};
+i.onchange=async()=>{const file=i.files[0];i.value="";if(!file)return;say("Lecture…");let b;try{b=await readBackup(file)}catch(e){return say("Ce fichier n’est pas une sauvegarde valide.")}
+if(!await ask("Remplacer le suivi actuel par celui de la sauvegarde ?"))return say("");try{await writeBackup(b);location.reload()}catch(e){say("L’importation a échoué (espace insuffisant ?).")}};
+const row=el("div","","",out," ",inp);return el("div","card big","",el("b","","Sauvegarde"),row,msg)}
 addEventListener("hashchange",()=>{tab=0;render();scrollTo(0,0)});
 (async()=>{let msg="Suivi enregistré sur cet appareil seulement.";const ids=["obj","files","star",...C.map(c=>"c"+c.n)];
 ids.forEach(i=>{try{const s=localStorage.getItem("cp-"+i);if(s)S[i]=JSON.parse(s)}catch(e){}});
